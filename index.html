@@ -1059,7 +1059,7 @@
     <div class="stock-fecha-btns">
       <button type="button" class="stock-fecha-btn active" id="sf-hoy">Hoy</button>
       <button type="button" class="stock-fecha-btn" id="sf-ayer">Ayer</button>
-      <button type="button" class="stock-fecha-btn" id="sf-otra">📅 Otra fecha</button>
+      <button type="button" class="stock-fecha-btn" id="sf-otra">Otra fecha</button>
     </div>
     <div class="stock-fecha-aviso hidden" id="sf-aviso"></div>
     <input type="hidden" id="sf-fecha">
@@ -2188,7 +2188,7 @@ function actualizarSelectorStock(){
   document.getElementById('sf-ayer').classList.toggle('active', esAyer);
   const otra = document.getElementById('sf-otra');
   otra.classList.toggle('active', esOtra);
-  otra.textContent = '📅 ' + (esOtra ? formatFecha(fechaStock) : 'Otra fecha');
+  otra.textContent = esOtra ? formatFecha(fechaStock) : 'Otra fecha';
   const aviso = document.getElementById('sf-aviso');
   aviso.classList.toggle('hidden', !fechaStock);
   aviso.textContent = fechaStock ? `Stock al cierre del ${formatFecha(fechaStock)}` : '';
