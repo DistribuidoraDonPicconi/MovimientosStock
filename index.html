@@ -223,6 +223,23 @@
   }
 
   /* Controles de la pestaña Resumen */
+  /* Selector de fecha de Stock Actual */
+  .stock-fecha{ padding:14px 20px 0; flex-shrink:0; }
+  .stock-fecha.hidden{ display:none; }
+  .stock-fecha-btns{ display:flex; gap:8px; }
+  .stock-fecha-btn{
+    flex:1; padding:9px 6px; border-radius:10px; cursor:pointer;
+    border:1px solid var(--azul-borde); background:#fff; color:var(--azul-osc);
+    font-family:inherit; font-size:13px; font-weight:600; white-space:nowrap;
+  }
+  .stock-fecha-btn.active{ background:var(--azul); border-color:var(--azul); color:#fff; }
+  .stock-fecha-aviso{
+    margin-top:9px; padding:9px 12px; border-radius:10px; text-align:center;
+    background:#fff6dd; border:1px solid #f0d68a; color:#7a5a00;
+    font-size:13px; font-weight:600;
+  }
+  .stock-fecha-aviso.hidden{ display:none; }
+
   .resumen-controls{ padding:14px 20px 6px; flex-shrink:0; }
   .resumen-controls.hidden{ display:none; }
   .resumen-rango{ display:flex; gap:8px; }
@@ -1038,6 +1055,16 @@
     <button id="tab-resumen" data-tab="resumen">Resumen</button>
   </div>
 
+  <div class="stock-fecha" id="stock-fecha">
+    <div class="stock-fecha-btns">
+      <button type="button" class="stock-fecha-btn active" id="sf-hoy">Hoy</button>
+      <button type="button" class="stock-fecha-btn" id="sf-ayer">Ayer</button>
+      <button type="button" class="stock-fecha-btn" id="sf-otra">📅 Otra fecha</button>
+    </div>
+    <div class="stock-fecha-aviso hidden" id="sf-aviso"></div>
+    <input type="hidden" id="sf-fecha">
+  </div>
+
   <div class="resumen-controls hidden" id="resumen-controls">
     <div class="resumen-rango">
       <button id="rango-esta-semana" class="resumen-rango-btn active" data-rango="esta-semana">Esta semana</button>
@@ -1568,11 +1595,20 @@ async function cargarDatos(){
   }
 }
 
+// Fecha elegida en Stock Actual (YYYY-MM-DD). Vacía = Hoy (stock actual).
+let fechaStock = '';
+
 function calcularStock(){
   const stock = {};
   CONFIG.PRODUCTOS.forEach(p => stock[p] = {total:0, ultimaFecha:null});
 
-  movimientos.forEach(mov => {
+  // Para una fecha anterior solo cuentan los movimientos hasta ese día inclusive.
+  const lista = !fechaStock ? movimientos : movimientos.filter(mov => {
+    const f = parseFechaLocal_(mov.fecha);
+    return !isNaN(f) && fechaLocalInput(f) <= fechaStock;
+  });
+
+  lista.forEach(mov => {
     CONFIG.PRODUCTOS.forEach(p => {
       const cant = importe(mov, p);
       if(!isNaN(cant) && cant !== 0){
@@ -1611,7 +1647,7 @@ function renderStock(filtro){
     </button>` : '';
 
   if(!filas){
-    mainEl.innerHTML = `<div class="state-msg">Sin productos que coincidan.</div>${botonAtajo}`;
+    mainEl.innerHTML = `<div class="state-msg">${fechaStock ? 'Sin stock en esa fecha.' : 'Sin productos que coincidan.'}</div>${botonAtajo}`;
   }else{
     mainEl.innerHTML = `
     <div class="stock-table-wrap">
@@ -1643,8 +1679,9 @@ function generarTextoStock(){
     .filter(p => Math.round((stock[p].total + Number.EPSILON) * 100) / 100 !== 0)
     .map(p => `${p}: ${formatNum(stock[p].total)}`);
 
-  const fecha = new Date().toLocaleDateString('es-AR');
-  let texto = `*Stock Actual*\n_${fecha}_\n\n`;
+  const titulo = fechaStock ? 'Stock al cierre del día' : 'Stock Actual';
+  const fecha = fechaStock ? formatFecha(fechaStock) : new Date().toLocaleDateString('es-AR');
+  let texto = `*${titulo}*\n_${fecha}_\n\n`;
   texto += filas.length ? filas.join('\n') : 'Sin stock cargado.';
   return texto;
 }
@@ -1694,7 +1731,7 @@ btnCompartirWhatsapp.addEventListener('click', async () => {
   // incluyendo mandarlo directo a un grupo).
   if(navigator.share){
     try{
-      await navigator.share({ text: texto, title: 'Stock Actual' });
+      await navigator.share({ text: texto, title: 'Stock' });
       cerrarCompartirModal();
       return;
     }catch(err){
@@ -2094,6 +2131,8 @@ function restaurarScroll(){
 function render(){
   searchWrapEl.style.display = currentTab === 'movimientos' ? 'block' : 'none';
   resumenControlsEl.classList.toggle('hidden', currentTab !== 'resumen');
+  stockFechaEl.classList.toggle('hidden', currentTab !== 'stock');
+  actualizarSelectorStock();
   const filtro = currentTab === 'movimientos' ? searchEl.value.trim() : '';
   mainEl.classList.toggle('grid-mode', currentTab === 'movimientos');
   fabNuevo.classList.toggle('hidden', currentTab !== 'movimientos' || !puedeAgregar());
@@ -2131,10 +2170,60 @@ function posicionarFabs(){
 }
 window.addEventListener('resize', posicionarFabs);
 
+/* ============== Selector de fecha de Stock Actual ============== */
+const stockFechaEl = document.getElementById('stock-fecha');
+const sfInput = document.getElementById('sf-fecha');
+
+function fechaAyer(){
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return fechaLocalInput(d);
+}
+
+// Marca el botón activo y muestra el aviso cuando se mira una fecha anterior.
+function actualizarSelectorStock(){
+  const esAyer = fechaStock === fechaAyer();
+  const esOtra = !!fechaStock && !esAyer;
+  document.getElementById('sf-hoy').classList.toggle('active', !fechaStock);
+  document.getElementById('sf-ayer').classList.toggle('active', esAyer);
+  const otra = document.getElementById('sf-otra');
+  otra.classList.toggle('active', esOtra);
+  otra.textContent = '📅 ' + (esOtra ? formatFecha(fechaStock) : 'Otra fecha');
+  const aviso = document.getElementById('sf-aviso');
+  aviso.classList.toggle('hidden', !fechaStock);
+  aviso.textContent = fechaStock ? `Stock al cierre del ${formatFecha(fechaStock)}` : '';
+}
+
+// Hoy (o una fecha futura) equivale a ver el stock actual.
+function elegirFechaStock(fecha){
+  fechaStock = (fecha && fecha < fechaLocalInput(new Date())) ? fecha : '';
+  scrollState.stock = 0;
+  render();
+}
+
+document.getElementById('sf-hoy').addEventListener('click', () => elegirFechaStock(''));
+document.getElementById('sf-ayer').addEventListener('click', () => elegirFechaStock(fechaAyer()));
+document.getElementById('sf-otra').addEventListener('click', () => {
+  sfInput.value = fechaStock;
+  fpAbrir(sfInput);
+});
+sfInput.addEventListener('change', () => elegirFechaStock(sfInput.value));
+
+// Al volver a la app (después de minimizarla o cambiar a otra), vuelve a Hoy.
+// No se toca si está abierta la ventana de compartir.
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState !== 'visible' || !fechaStock) return;
+  if(!compartirModal.classList.contains('hidden')) return;
+  fechaStock = '';
+  render();
+});
+/* =============================================================== */
+
 function setTab(tab){
   if(tab === currentTab) return;
   guardarScrollActual();
   currentTab = tab;
+  fechaStock = '';   // al cambiar de pestaña, Stock Actual vuelve a Hoy
   document.getElementById('tab-stock').classList.toggle('active', tab === 'stock');
   document.getElementById('tab-mov').classList.toggle('active', tab === 'movimientos');
   document.getElementById('tab-resumen').classList.toggle('active', tab === 'resumen');
